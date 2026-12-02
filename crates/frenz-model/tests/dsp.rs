@@ -2,8 +2,8 @@
 #![allow(clippy::unwrap_used, clippy::indexing_slicing, missing_docs)]
 
 use frenz_model::dsp::{
-    Asr, Design, Filter, Recent, Start, analytic, asr_calibrate, correlation, coupling, cross_spectrum, filtfilt,
-    heart, morlet, periodogram, quality, scalogram, summary, welch,
+    Asr, Design, Filter, Recent, Start, analytic, asr_calibrate, breathing, correlation, coupling, cross_spectrum,
+    filtfilt, heart, morlet, oxygen, periodogram, quality, scalogram, summary, welch,
 };
 
 const RATE: f64 = 125.0;
@@ -649,4 +649,72 @@ fn artifact_reconstruction_matches_the_reference_and_spares_clean_data() {
     assert!(worst < 1e-9, "{worst}");
     assert!(asr_calibrate(&mixed_noise(1, 100), RATE, 20.0).is_err());
     assert!(asr.process(&dirty[..3], RATE).is_err());
+}
+
+/// Light levels like the band's: a pulse of `size` (as a share of the level) at 72 beats a
+/// minute, a breathing swing of `breath` at `breaths` a minute, and noise of size `noise`.
+fn light(level: f64, size: f64, breath: f64, breaths: f64, noise: f64, seconds: f64) -> Vec<f64> {
+    use std::f64::consts::PI;
+    (0..(seconds * 25.0) as usize)
+        .map(|n| {
+            let t = n as f64 / 25.0;
+            // Noise at every frequency, the same every run: a hash of the sample number, between −1 and 1.
+            let hash = (n as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+            let ripple =
+                ((hash ^ (hash >> 29)).wrapping_mul(0xBF58_476D_1CE4_E5B9) >> 11) as f64 / (1u64 << 52) as f64 - 1.0;
+            level
+                * (1.0 - size * (2.0 * PI * 1.2 * t).sin().max(0.0).powi(4)
+                    + breath * (2.0 * PI * breaths / 60.0 * t).sin()
+                    + noise * ripple)
+        })
+        .collect()
+}
+
+#[test]
+fn breathing_is_found_in_the_swing_of_the_pulse_signal() {
+    for breaths in [8.0, 12.5, 15.0, 22.0] {
+        let found = breathing(&light(130000.0, 0.002, 0.001, breaths, 0.0002, 60.0), 25.0);
+        assert!(
+            (found.rate_bpm - breaths).abs() < 0.5,
+            "{} against {breaths}",
+            found.rate_bpm
+        );
+        assert!(found.quality > 0.8, "{breaths}: quality {}", found.quality);
+    }
+    // No swing: whatever is found, little of the slow signal lies in it.
+    let none = breathing(&light(130000.0, 0.002, 0.0, 12.0, 0.0002, 60.0), 25.0);
+    assert!(none.quality < 0.5, "{}", none.quality);
+    // A gap in the signal (the sensor reading its other light), a flat line and too little signal say nothing.
+    let mut gap = light(130000.0, 0.002, 0.001, 12.0, 0.0002, 60.0);
+    gap[700..760].fill(0.0);
+    assert!(breathing(&gap, 25.0).rate_bpm.is_nan());
+    assert!(breathing(&[30000.0; 1500], 25.0).rate_bpm.is_nan());
+    assert!(breathing(&[1.0, 2.0], 25.0).rate_bpm.is_nan());
+    assert!(breathing(&[], 25.0).rate_bpm.is_nan());
+}
+
+#[test]
+fn the_red_to_infrared_ratio_is_the_slope_of_one_pulse_against_the_other() {
+    // The red pulse is half the infrared one, as a share of each light level.
+    let infrared = light(130000.0, 0.002, 0.001, 12.0, 0.0, 20.0);
+    let red = light(80000.0, 0.001, 0.001, 12.0, 0.0, 20.0);
+    let found = oxygen(&red, &infrared, 25.0);
+    assert!((found.ratio - 0.5).abs() < 0.005, "{}", found.ratio);
+    assert!((found.spo2_percent - 97.5).abs() < 0.2, "{}", found.spo2_percent);
+    assert!(found.quality > 0.99, "{}", found.quality);
+    // Noise in the red signal lowers the quality and leaves the ratio nearly where it was; the
+    // ratio of the two pulses' sizes would be raised by it.
+    let noisy = light(80000.0, 0.001, 0.001, 12.0, 0.001, 20.0);
+    let found = oxygen(&noisy, &infrared, 25.0);
+    assert!((found.ratio - 0.5).abs() < 0.05, "{}", found.ratio);
+    assert!(found.quality < 0.95, "{}", found.quality);
+    // Saturation is never given above 100.
+    let small = light(80000.0, 0.0004, 0.0, 12.0, 0.0, 20.0);
+    assert_eq!(oxygen(&small, &infrared, 25.0).spo2_percent, 100.0);
+    // A gap, a flat infrared signal and no signal say nothing.
+    let mut gap = red.clone();
+    gap[100] = 0.0;
+    assert!(oxygen(&gap, &infrared, 25.0).ratio.is_nan());
+    assert!(oxygen(&red, &[130000.0; 500], 25.0).ratio.is_nan());
+    assert!(oxygen(&[], &[], 25.0).ratio.is_nan());
 }

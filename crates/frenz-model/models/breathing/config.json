@@ -1,0 +1,10 @@
+{
+  "openfrenz_model": "pipeline",
+  "name": "breathing",
+  "version": "0.1",
+  "step": { "stream": "ppg", "samples": 125 },
+  "nodes": [
+    { "name": "breath", "op": "breathing", "in": "ppg", "channel": "tag3", "window_steps": 12 }
+  ],
+  "outputs": ["breath"]
+}

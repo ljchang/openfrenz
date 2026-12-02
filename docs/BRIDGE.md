@@ -33,6 +33,8 @@ collide. With a band called `FRENZI85`:
 | `FRENZI85_EOG_openfrenz` | the [`eog` model](MODELS.md#eye-and-brow-signals)'s outputs | every 0.2 s |
 | `FRENZI85_BROW_EMG_openfrenz` | the `brow-emg` model's outputs | every 0.2 s |
 | `FRENZI85_HEART_openfrenz` | the [`heart` model](MODELS.md#heart-rate-and-its-variability)'s outputs | every 5 s |
+| `FRENZI85_BREATHING_openfrenz` | the [`breathing` model](MODELS.md#breathing-and-oxygen)'s outputs | every 5 s |
+| `FRENZI85_OXYGEN_openfrenz` | the [`oxygen` model](MODELS.md#breathing-and-oxygen)'s outputs | every 5 s |
 | `FRENZI85_HEAD_openfrenz` | the [`head` model](MODELS.md#head-posture-and-movement)'s outputs | every second |
 | `FRENZI85_EEG_POWER_openfrenz` | the [`eeg-power` model](MODELS.md#eeg-power-bands)'s outputs | every second |
 
@@ -111,7 +113,7 @@ built-in a copy replaces). openfrenz ignores keys it does not know, so these fil
 
 ## Built-in models
 
-The Bridge never changes the built-in models (`eog`, `brow-emg`, `heart`, `head`, `eeg-power`). Opening one
+The Bridge never changes the built-in models (`eog`, `brow-emg`, `heart`, `breathing`, `oxygen`, `head`, `eeg-power`). Opening one
 in the editor gives an editable copy; using the copy runs it in the built-in's place, under the same name and
 on the same LSL stream, until it is reverted.
 

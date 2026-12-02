@@ -97,6 +97,20 @@ def test_heartbeats():
     assert np.isnan(dsp.heart(np.full(500, 3.0), 25.0).rate_bpm)
 
 
+def test_breathing_and_oxygen():
+    t = np.arange(1500) / 25.0
+    beat = np.maximum(np.sin(2 * np.pi * 1.2 * t), 0) ** 4
+    breath = 0.001 * np.sin(2 * np.pi * 0.25 * t)
+    infrared = 130000 * (1 - 0.002 * beat + breath)
+    red = 80000 * (1 - 0.001 * beat + breath)
+    found = dsp.breathing(infrared, 25.0)
+    assert abs(found.rate_bpm - 15) < 0.5 and found.quality > 0.8
+    assert np.isnan(dsp.breathing(np.zeros(1500), 25.0).rate_bpm)
+    found = dsp.oxygen(red, infrared, 25.0)
+    assert abs(found.ratio - 0.5) < 0.005 and abs(found.spo2_percent - 97.5) < 0.2 and found.quality > 0.99
+    assert np.isnan(dsp.oxygen(np.zeros(500), infrared[:500], 25.0).ratio)
+
+
 def test_artifact_reconstruction():
     rng = np.random.default_rng(0)
     mix = np.array([[1.0, 0.6, 0.2, 0.1], [0.5, 1.0, 0.3, 0.2], [0.2, 0.4, 1.0, 0.5], [0.1, 0.2, 0.6, 1.0]])

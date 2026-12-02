@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Breathing and oxygen from the pulse sensor.** Two blocks, `breathing` (breaths a minute from the slow
+  swing of a pulse channel) and `oxygen` (the red to infrared ratio of the pulse and the saturation it
+  suggests), in Rust, Python (`openfrenz.dsp`) and pipelines, and two built-in models of the same names.
+  Experimental: uncalibrated and not checked against a reference instrument.
 - **`Pipeline::from_config`** builds a pipeline from a config in memory, checked as a folder's is; unknown
   keys are ignored, so an editor can keep its own notes in the config.
 - **Private models with a token in hand.** `resolve_with` and `fetch_with` (Rust) and

@@ -159,6 +159,20 @@ fn heart<'py>(py: Python<'py>, data: &[u8], rate_hz: f64) -> PyResult<Bound<'py,
     Ok(dict)
 }
 
+/// `(rate_bpm, quality)` of the breathing in one pulse channel.
+#[pyfunction]
+fn breathing(data: &[u8], rate_hz: f64) -> PyResult<(f64, f64)> {
+    let found = dsp::breathing(&floats(data)?, rate_hz);
+    Ok((found.rate_bpm, found.quality))
+}
+
+/// `(ratio, spo2_percent, quality)` of the pulse in red against infrared light.
+#[pyfunction]
+fn oxygen(red: &[u8], infrared: &[u8], rate_hz: f64) -> PyResult<(f64, f64, f64)> {
+    let found = dsp::oxygen(&floats(red)?, &floats(infrared)?, rate_hz);
+    Ok((found.ratio, found.spo2_percent, found.quality))
+}
+
 /// `(mixing, threshold)` learned from clean data.
 #[pyfunction]
 fn asr_calibrate<'py>(py: Python<'py>, data: &[u8], channels: usize, rate_hz: f64, cutoff: f64) -> PyResult<Pair<'py>> {
@@ -409,6 +423,8 @@ pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
         wrap_pyfunction!(coherence, module)?,
         wrap_pyfunction!(coupling, module)?,
         wrap_pyfunction!(heart, module)?,
+        wrap_pyfunction!(breathing, module)?,
+        wrap_pyfunction!(oxygen, module)?,
         wrap_pyfunction!(asr_calibrate, module)?,
     ] {
         module.add_function(function)?;
