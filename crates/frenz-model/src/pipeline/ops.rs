@@ -8,7 +8,7 @@ use serde_json::Value as Json;
 use super::nn::{Network, Weights};
 use crate::dsp::{
     Asr, AsrCalibration, CouplingSums, CrossSpectrum, Design, Filter, JumpSettings, Jumps, PeakSettings, Peaks, Recent,
-    Start, analytic, cross_spectrum, filtfilt, heart, morlet, periodogram, quality, summary, welch,
+    Start, analytic, breathing, cross_spectrum, filtfilt, heart, morlet, oxygen, periodogram, quality, summary, welch,
 };
 
 /// Samples of one stream or of something made from one.
@@ -471,6 +471,73 @@ impl Op for HeartOp {
                 .map(|n| format!("heart:{n}"))
                 .collect(),
             values: vec![found.rate_bpm, found.sdnn_ms, found.rmssd_ms, found.quality],
+        }))
+    }
+}
+
+/// `breathing`: breaths a minute from the slow swing of one pulse channel, over the last few steps.
+struct BreathingOp {
+    channel: Option<String>,
+    recent: Recent<Vec<f64>>,
+}
+
+impl Op for BreathingOp {
+    fn reset(&mut self) {
+        self.recent.clear();
+    }
+    fn run(&mut self, inputs: &[&Value]) -> Result<Option<Value>, String> {
+        let signal = one_signal(inputs)?;
+        let index = match &self.channel {
+            Some(name) => channel_index(signal, name)?,
+            None => 0,
+        };
+        self.recent
+            .push(signal.data.get(index).ok_or("the signal has no channels")?.clone());
+        if !self.recent.is_full() {
+            return Ok(None);
+        }
+        let joined: Vec<f64> = self.recent.iter().flatten().copied().collect();
+        let found = breathing(&joined, signal.rate_hz);
+        Ok(Some(Value::Features {
+            names: vec!["breathing:rate_bpm".to_owned(), "breathing:quality".to_owned()],
+            values: vec![found.rate_bpm, found.quality],
+        }))
+    }
+}
+
+/// `oxygen`: the red to infrared ratio of the pulse, and the saturation it suggests, over the last few steps.
+struct OxygenOp {
+    red: String,
+    infrared: String,
+    recent: Recent<(Vec<f64>, Vec<f64>)>,
+}
+
+impl Op for OxygenOp {
+    fn reset(&mut self) {
+        self.recent.clear();
+    }
+    fn run(&mut self, inputs: &[&Value]) -> Result<Option<Value>, String> {
+        let signal = one_signal(inputs)?;
+        let channel = |name: &str| -> Result<Vec<f64>, String> {
+            Ok(signal
+                .data
+                .get(channel_index(signal, name)?)
+                .ok_or("the signal has no channels")?
+                .clone())
+        };
+        self.recent.push((channel(&self.red)?, channel(&self.infrared)?));
+        if !self.recent.is_full() {
+            return Ok(None);
+        }
+        let red: Vec<f64> = self.recent.iter().flat_map(|(r, _)| r).copied().collect();
+        let infrared: Vec<f64> = self.recent.iter().flat_map(|(_, i)| i).copied().collect();
+        let found = oxygen(&red, &infrared, signal.rate_hz);
+        Ok(Some(Value::Features {
+            names: ["ratio", "spo2_percent", "quality"]
+                .iter()
+                .map(|n| format!("oxygen:{n}"))
+                .collect(),
+            values: vec![found.ratio, found.spo2_percent, found.quality],
         }))
     }
 }
@@ -1278,6 +1345,23 @@ pub(crate) fn build(op: &str, config: &Json, weights: &Weights) -> Result<Box<dy
         "heart" => Box::new(HeartOp {
             channel: config.get("channel").and_then(Json::as_str).map(str::to_owned),
             invert: flag(config, "invert"),
+            recent: Recent::new(count(config, "window_steps", 1)?),
+        }),
+        "breathing" => Box::new(BreathingOp {
+            channel: config.get("channel").and_then(Json::as_str).map(str::to_owned),
+            recent: Recent::new(count(config, "window_steps", 1)?),
+        }),
+        "oxygen" => Box::new(OxygenOp {
+            red: config
+                .get("red")
+                .and_then(Json::as_str)
+                .ok_or("needs red: the channel lit with red light")?
+                .to_owned(),
+            infrared: config
+                .get("infrared")
+                .and_then(Json::as_str)
+                .ok_or("needs infrared: the channel lit with infrared light")?
+                .to_owned(),
             recent: Recent::new(count(config, "window_steps", 1)?),
         }),
         "asr" => {

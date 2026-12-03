@@ -149,6 +149,36 @@ Variability needs a long stretch (a minute or more for SDNN), and the band's 25 
 times each beat to a few milliseconds at best, which adds that much to both variability measures.
 They are fine for comparing conditions and not a substitute for an ECG.
 
+### Breathing and oxygen from the pulse sensor
+
+```python
+t, ppg, _ = session.signal("ppg")                 # (2, n) at 25 Hz: tag2, tag3
+b = dsp.breathing(ppg[1], 25)                     # give it a minute or so
+b.rate_bpm, b.quality
+o = dsp.oxygen(ppg[0], ppg[1], 25)                # red, infrared
+o.ratio, o.spo2_percent, o.quality
+```
+
+**Both are experimental and neither has been checked against a reference instrument.**
+
+`breathing` reads the rate from the slow rise and fall of the light level that each breath causes:
+it band-passes the signal to 0.1–0.6 Hz and takes the largest peak of the spectrum between 6 and 30
+cycles a minute. `quality` is the share of that range lying within 2 cycles a minute of the peak.
+Movement and slow changes in blood pressure (about 6 a minute) fall in the same range and are not told
+apart from breathing. On one 15-minute recording the rate with `quality` above 0.5 was near 23 a
+minute in half the steps and near 8 in the other half; which was the breathing is not known.
+
+`oxygen` compares the pulse in red and infrared light. Each channel is band-passed to 0.7–3.5 Hz
+and divided by its light level; `ratio` is the slope of the red pulse against the infrared one,
+which noise in the weaker red signal does not raise as it raises a ratio of the two pulses' sizes.
+`spo2_percent` is the textbook line `110 − 25 × ratio`, at most 100. That line is **not calibrated for
+this sensor**, so read changes within a session, not the level. `quality` is the correlation between
+the two pulses; distrust the ratio below about 0.9. On the band, `tag2` is taken to be red and `tag3`
+infrared because `tag2` carries the smaller pulse; see [Hardware](HARDWARE.md).
+
+Both give nothing (`NaN`) for a stretch holding a value of zero, which the band sends for about half
+a minute every few minutes.
+
 ### Removing artifacts
 
 Artifact subspace reconstruction removes large, brief disturbances (blinks, jaw clenches, cable
@@ -330,6 +360,8 @@ config.json: node z: was stored for 35 features and given 18
 | `phase_amplitude` | signal → features | `phase_band`, `amplitude_band`; `order` (2); `trim_s` (0); `stats`: any of `amplitude_mean`, `amplitude_sd`, `phase_mean`, `phase_sd`, `correlation` (all) |
 | `coupling` | signal → features | `phase_band`, `amplitude_band`; `order` (2); `bins` (18); `trim_s` (0); `average_steps` (1) |
 | `heart` | signal → features | `channel` (the first); `invert` (`false`); `window_steps` (1). Gives rate, SDNN, RMSSD and quality |
+| `breathing` | signal → features | `channel` (the first); `window_steps` (1). Gives `breathing:rate_bpm` and `breathing:quality` |
+| `oxygen` | signal → features | `red`, `infrared`: channel names; `window_steps` (1). Gives `oxygen:ratio`, `oxygen:spo2_percent` and `oxygen:quality` |
 | `peaks` | signal → features | `threshold` (4); `back_s` (2); `ahead_s` (0.25); `min_gap_s` (0.25); `scale_half_life_s` (120); `warmup_s` (5). Gives `peaks`, `peak_time` and `peak_size`; see [Moments](#moments-peaks-and-jumps) |
 | `jumps` | signal → features | `threshold` (6); `leak_s` (5); `min_gap_s` (0.12); `near_s` (0.048); `far_s` (0.152); `scale_half_life_s` (120); `warmup_s` (5). Gives `position` and `jumps` |
 | `tilt` | signal → features | `counts_per_g` (16384). Reads the accelerometer's `x`, `y`, `z`; gives `pitch_deg`, `roll_deg`, `from_upright_deg` and `g`; see [Head posture and movement](#head-posture-and-movement) |
@@ -342,7 +374,7 @@ config.json: node z: was stored for 35 features and given 18
 
 Things to know:
 
-- **State.** `filter`, `asr`, `coherence`, `coupling`, `heart`, `peaks`, `jumps`, `history` and a
+- **State.** `filter`, `asr`, `coherence`, `coupling`, `heart`, `breathing`, `oxygen`, `peaks`, `jumps`, `history` and a
   running `normalize` carry state from step to step, and all of it is cleared at a reset.
 - **Warm-up.** A block that needs several steps (`average_steps`, `window_steps`, `steps`,
   `warmup_steps`) gives nothing until it has them, and neither does anything that reads it. The
@@ -497,7 +529,7 @@ be slow or wrong but cannot run code. Model files over 512 MB are not downloaded
 
 ## Models that come with openfrenz
 
-Five pipelines are built in and are loaded by name. None needs stored numbers.
+Seven pipelines are built in and are loaded by name. None needs stored numbers.
 `openfrenz.MODELS` lists them.
 
 | Name | Reads | Gives, per step |
@@ -505,6 +537,8 @@ Five pipelines are built in and are loaded by name. None needs stored numbers.
 | `eog` | `eeg` | eye signals: blinks and horizontal gaze, every 0.2 s |
 | `brow-emg` | `eeg` | muscle activity of the forehead, every 0.2 s |
 | `heart` | `ppg` | heart rate, its variability and a quality score over the last 30 s, every 5 s |
+| `breathing` | `ppg` | breaths a minute and a quality score over the last 60 s, every 5 s |
+| `oxygen` | `ppg` | the red to infrared ratio of the pulse, the oxygen saturation it suggests and a quality score over the last 20 s, every 5 s |
 | `head` | `accel`, `gyro` | how the head is held and how much it moves and turns, every second |
 | `eeg-power` | `eeg` | power in the delta, theta, alpha, beta and gamma bands of each electrode and their average, every second |
 
@@ -617,6 +651,18 @@ and 73. Keep only steps with `quality` above about 0.8. The other pulse channel 
 unusable in both sessions. Thirty seconds is short for variability, and 25 Hz limits how finely
 each beat is timed; see the block's notes.
 
+### Breathing and oxygen
+
+`breathing` runs the [`breathing` block](#breathing-and-oxygen-from-the-pulse-sensor) on `tag3` over
+the last 60 s and gives `breathing:rate_bpm` and `breathing:quality` every 5 s. `oxygen` runs the
+`oxygen` block on `tag2` (red) and `tag3` (infrared) over the last 20 s and gives `oxygen:ratio`,
+`oxygen:spo2_percent` and `oxygen:quality` every 5 s.
+
+**Experimental, uncalibrated and not checked against a reference**; see the blocks' notes. The band's
+own SpO2 stream is a separate estimate: on two sessions with a seated wearer it reported a value in
+59% and 22% of its readings, between 82 and 97, while `oxygen:ratio` at `quality` above 0.9 stayed
+near 0.48 and 0.43.
+
 ### Head posture and movement
 
 `head` reads the motion sensors and gives, every second:
@@ -661,6 +707,6 @@ See [Run a model](RUST.md#run-a-model) in the Rust guide.
 
 - Pipelines run on `.sqlite` recordings and on bands, not yet on exported session folders.
 - The blocks are tested against SciPy, NumPy and PyTorch on synthetic signals. Artifact
-  reconstruction and heartbeat detection have not been validated against reference recordings
+  reconstruction, heartbeat detection, breathing and oxygen have not been validated against reference recordings
   (simultaneous research-grade EEG or ECG).
 - Running a pipeline live has been checked on replayed recordings and, briefly, on one band.

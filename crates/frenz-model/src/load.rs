@@ -88,10 +88,12 @@ impl Registry {
 }
 
 /// Models that come with openfrenz: their names and `config.json` files. None needs stored numbers.
-pub const BUILT_IN: [(&str, &str); 5] = [
+pub const BUILT_IN: [(&str, &str); 7] = [
     ("eog", include_str!("../models/eog/config.json")),
     ("brow-emg", include_str!("../models/brow-emg/config.json")),
     ("heart", include_str!("../models/heart/config.json")),
+    ("breathing", include_str!("../models/breathing/config.json")),
+    ("oxygen", include_str!("../models/oxygen/config.json")),
     ("head", include_str!("../models/head/config.json")),
     ("eeg-power", include_str!("../models/eeg-power/config.json")),
 ];

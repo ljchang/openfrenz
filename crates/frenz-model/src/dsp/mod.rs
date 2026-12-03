@@ -1,5 +1,5 @@
 //! Signal-processing building blocks for models: filters, spectra, wavelets, envelopes,
-//! summaries, coherence between channels, coupling between rhythms, heartbeats from a pulse
+//! summaries, coherence between channels, coupling between rhythms, heartbeats, breathing and the red to infrared ratio from a pulse
 //! signal, and moments that stand out (peaks, abrupt changes of level).
 //!
 //! Each block comes in the form a step-by-step model needs. Filters carry their state from one
@@ -12,6 +12,7 @@ mod envelope;
 mod events;
 mod filter;
 mod heart;
+mod pulse;
 mod relate;
 mod spectrum;
 mod stats;
@@ -22,6 +23,7 @@ pub use envelope::{Analytic, analytic};
 pub use events::{JumpSettings, Jumps, Peak, PeakSettings, Peaks, RunningScale};
 pub use filter::{Design, Filter, Section, Start, filtfilt};
 pub use heart::{Heart, heart};
+pub use pulse::{Breathing, Oxygen, breathing, oxygen};
 pub use relate::{Coupling, CouplingSums, CrossSpectrum, Recent, correlation, coupling, cross_spectrum};
 pub use spectrum::{Spectrum, magnitude, periodogram, welch};
 pub use stats::{Quality, Summary, quality, summary};

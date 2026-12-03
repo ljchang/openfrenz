@@ -1,0 +1,10 @@
+{
+  "openfrenz_model": "pipeline",
+  "name": "oxygen",
+  "version": "0.1",
+  "step": { "stream": "ppg", "samples": 125 },
+  "nodes": [
+    { "name": "saturation", "op": "oxygen", "in": "ppg", "red": "tag2", "infrared": "tag3", "window_steps": 4 }
+  ],
+  "outputs": ["saturation"]
+}

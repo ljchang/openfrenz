@@ -277,7 +277,7 @@ program that loads it.
 `frenz_model::dsp` has the signal-processing blocks a model is usually made of, as plain
 functions and small stateful types: `Design` and `Filter` (Butterworth, notch, DC removal, with
 state carried across steps), `filtfilt`, `periodogram`, `welch`, `morlet`, `analytic`,
-`cross_spectrum` (coherence), `coupling`, `heart`, `asr_calibrate` and `Asr`, `summary` and
+`cross_spectrum` (coherence), `coupling`, `heart`, `breathing`, `oxygen`, `asr_calibrate` and `Asr`, `summary` and
 `quality`. Their numbers follow SciPy's and are tested against it.
 
 A model made only of those blocks needs no code at all: `Pipeline::from_dir` reads it from a

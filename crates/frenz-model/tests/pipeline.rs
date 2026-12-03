@@ -322,6 +322,64 @@ fn wavelet_heart_and_artifact_nodes_give_what_the_functions_give() {
         want.rate_bpm,
         want.quality
     );
+
+    // Breathing and oxygen: the same gathering, on the channels named.
+    let config = json!({"openfrenz_model": "pipeline", "step": {"stream": "ppg", "samples": 250}, "nodes": [
+        {"name": "breath", "op": "breathing", "in": "ppg", "channel": "tag3", "window_steps": 3},
+        {"name": "saturation", "op": "oxygen", "in": "ppg", "red": "tag2", "infrared": "tag3", "window_steps": 2}],
+        "outputs": ["breath", "saturation"]});
+    let mut model = Pipeline::from_dir(model_dir(&config, &[]).path()).unwrap();
+    assert_eq!(
+        model.spec().outputs,
+        [
+            "breathing:rate_bpm",
+            "breathing:quality",
+            "oxygen:ratio",
+            "oxygen:spo2_percent",
+            "oxygen:quality"
+        ]
+    );
+    let light = |level: f64, size: f64, n: usize| {
+        let t = n as f64 / 25.0;
+        level * (1.0 - size * (2.0 * PI * 1.2 * t).sin().max(0.0).powi(4) + 0.001 * (2.0 * PI * 0.25 * t).sin())
+    };
+    let mut last = None;
+    for index in 0..4 {
+        let samples = index * 250..(index + 1) * 250;
+        let block = Block {
+            t: vec![0.0; 250],
+            values: vec![
+                samples.clone().map(|n| light(80000.0, 0.001, n)).collect(),
+                samples.map(|n| light(130000.0, 0.002, n)).collect(),
+            ],
+        };
+        last = model.step(&Step::new(0.0, 0.0, [("ppg".to_owned(), block)])).unwrap();
+        assert_eq!(last.is_some(), index >= 2, "both are gathered first");
+    }
+    let got = last.unwrap();
+    let infrared: Vec<f64> = (250..1000).map(|n| light(130000.0, 0.002, n)).collect();
+    let breath = dsp::breathing(&infrared, 25.0);
+    let saturation = dsp::oxygen(
+        &(500..1000).map(|n| light(80000.0, 0.001, n)).collect::<Vec<_>>(),
+        &infrared[250..],
+        25.0,
+    );
+    assert_eq!(
+        got[..],
+        [
+            breath.rate_bpm,
+            breath.quality,
+            saturation.ratio,
+            saturation.spo2_percent,
+            saturation.quality
+        ]
+    );
+    assert!((breath.rate_bpm - 15.0).abs() < 1.0, "{}", breath.rate_bpm);
+    assert!((saturation.ratio - 0.5).abs() < 0.01, "{}", saturation.ratio);
+    // Oxygen needs both channels named.
+    let config = json!({"openfrenz_model": "pipeline", "step": {"stream": "ppg", "samples": 250}, "nodes": [
+        {"name": "saturation", "op": "oxygen", "in": "ppg", "red": "tag2"}], "outputs": ["saturation"]});
+    assert!(Pipeline::from_dir(model_dir(&config, &[]).path()).is_err());
 }
 
 #[test]
@@ -599,6 +657,11 @@ fn the_models_that_come_with_openfrenz_load_by_name() {
                 "turn_nod:sd",
                 "turn_side:sd"
             ]
+        );
+        assert_eq!(outputs("breathing"), ["breathing:rate_bpm", "breathing:quality"]);
+        assert_eq!(
+            outputs("oxygen"),
+            ["oxygen:ratio", "oxygen:spo2_percent", "oxygen:quality"]
         );
         let power = outputs("eeg-power");
         assert_eq!(power.len(), 25);

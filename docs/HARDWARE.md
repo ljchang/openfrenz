@@ -16,7 +16,7 @@ are big-endian.
 | EEG | 4 channels, 125 Hz, signed 24-bit ADC counts [V]. Microvolt scale not yet known. |
 | Forehead pads | 4 dry pads. Two are recording sites: left of centre and right of centre (beside the optical sensor) [V]. The centre pad behaves like the reference and the remaining pad is presumably bias/ground [I]. |
 | Side combs | 2 soft dry comb electrodes, one per side of the head, both recording sites [V]. |
-| Optical sensor | PPG, 3 tagged channels at ~25 Hz, of which one is always zero [V]. Which LED each tag is: unknown. |
+| Optical sensor | PPG, 3 tagged channels at ~25 Hz. Tags 2 and 3 carry the pulse; tag 1 is zero except in the gaps described below [V]. Tag 2 is presumably red and tag 3 infrared: tag 2's pulse is about half of tag 3's as a share of the light level, as red is to infrared at ordinary oxygen saturation [I]. |
 | Motion | 3-axis accelerometer and 3-axis gyroscope, 50 Hz each, signed 16-bit counts [V]. |
 | Derived | Heart rate and SpO2 computed on the band, ~1 Hz [V]. |
 | Status | Battery percentage, electrode contact quality (0–3) [V]. |
@@ -127,6 +127,11 @@ Timestamps are whole seconds: seconds since power-on until a time sync, Unix sec
 - **PPG can freeze** [V]: with marginal contact the PPG output held one constant value for 2–5 s and
   the band sent extra PPG packets per second during the freeze. PPG also switches off ~4 s after the
   band is removed.
+- **PPG gaps every few minutes** [V, three sessions]: after about 272 s of tags 2 and 3 (once 603 s), both
+  read zero for 20–34 s while tag 1 reads a nearly flat value (about 20 000). Cause unknown.
+- **The band's own heart rate and SpO2 are often missing** [V]: a value in 2–57% of heart-rate readings and
+  0–59% of SpO2 readings across four sessions. SpO2 read 82–97 on a seated wearer and in one session rose
+  and fell with how well the two optical channels agreed (rank correlation 0.92), not with their ratio.
 - **Automatic power-off** [V, one observation each]: while streaming, the band powered off ~33 s after
   being taken off (putting it back on within ~26 s kept it on); while not streaming it powered off
   ~11 minutes after the last disconnect.
@@ -147,7 +152,7 @@ Timestamps are whole seconds: seconds since power-on until a time sync, Unix sec
 
 - EEG microvolt scale.
 - The four trailing bytes of motion packets; gyroscope scale.
-- Which optical channel is which LED, and why one is zero.
+- Which optical channel is which LED (confirm red and infrared), and what the tag 1 gaps are for.
 - The PPG stream-control bit, the remaining status values and the IMU calibration report.
 - The EEG per-sample flag clusters in the last packet of each device second and the trailer is an
   8-bit mask; both look timing-related, exact meaning unknown.

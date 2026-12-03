@@ -35,6 +35,10 @@ __all__ = [
     "coherence",
     "coupling",
     "heart",
+    "Breathing",
+    "breathing",
+    "Oxygen",
+    "oxygen",
     "morlet",
     "periodogram",
     "welch",
@@ -190,6 +194,38 @@ def heart(ppg, rate_hz: float) -> Heart:
     """Beats, heart rate and its variability from one pulse channel (pulses pointing up)."""
     found = _native.heart(_floats(ppg).tobytes(), float(rate_hz))
     return Heart(_array(found["beats"]).copy(), found["rate_bpm"], found["sdnn_ms"], found["rmssd_ms"], found["quality"])
+
+
+@dataclass(frozen=True)
+class Breathing:
+    """Breathing found in a stretch of pulse signal."""
+
+    #: Breaths per minute, between 6 and 30; NaN when no rate stands out or the signal has gaps.
+    rate_bpm: float
+    #: Share of the slow part of the signal (6 to 30 cycles a minute) within 2 cycles a minute of that rate.
+    quality: float
+
+
+def breathing(ppg, rate_hz: float) -> Breathing:
+    """Breathing rate from the slow rise and fall of one pulse channel. Give it a minute or so of signal."""
+    return Breathing(*_native.breathing(_floats(ppg).tobytes(), float(rate_hz)))
+
+
+@dataclass(frozen=True)
+class Oxygen:
+    """How the pulse compares between red and infrared light."""
+
+    #: Size of the pulse as a share of the light level, in red over the same in infrared.
+    ratio: float
+    #: Oxygen saturation by the textbook line 110 - 25 * ratio, at most 100. Not calibrated for any sensor.
+    spo2_percent: float
+    #: Correlation between the two pulses; distrust the ratio below about 0.9.
+    quality: float
+
+
+def oxygen(red, infrared, rate_hz: float) -> Oxygen:
+    """The red to infrared ratio of the pulse, and the oxygen saturation that usually goes with it."""
+    return Oxygen(*_native.oxygen(_floats(red).tobytes(), _floats(infrared).tobytes(), float(rate_hz)))
 
 
 def asr_calibrate(reference, rate_hz: float, cutoff: float = 20.0) -> tuple[np.ndarray, np.ndarray]:
