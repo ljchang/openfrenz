@@ -177,7 +177,8 @@ the two pulses; distrust the ratio below about 0.9. On the band, `tag2` is taken
 infrared because `tag2` carries the smaller pulse; see [Hardware](HARDWARE.md).
 
 Both give nothing (`NaN`) for a stretch holding a value of zero, which the band sends for about half
-a minute every few minutes.
+a minute every few minutes, or a sample far outside the range of the rest, which the sensor sends
+when it starts again after a pause of a second or two.
 
 ### Removing artifacts
 
