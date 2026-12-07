@@ -718,3 +718,41 @@ fn the_red_to_infrared_ratio_is_the_slope_of_one_pulse_against_the_other() {
     assert!(oxygen(&red, &[130000.0; 500], 25.0).ratio.is_nan());
     assert!(oxygen(&[], &[], 25.0).ratio.is_nan());
 }
+
+/// The band's pulse sensor now and then stops for a second or two and starts again with one sample far off
+/// the light level and a few more a little off it, the same in both lights.
+fn restart(light: &mut [f64], at: usize, first: f64, settling: f64) {
+    light[at] = first;
+    for value in &mut light[at + 1..at + 8] {
+        *value *= settling;
+    }
+}
+
+#[test]
+fn a_restart_of_the_sensor_says_nothing_instead_of_passing_for_a_clean_pulse() {
+    // Both lights jump together, which on its own correlates perfectly: it must not be read as a pulse.
+    let mut infrared = light(98000.0, 0.0005, 0.0005, 12.0, 0.0002, 20.0);
+    let mut red = light(62000.0, 0.0005, 0.0005, 12.0, 0.0004, 20.0);
+    restart(&mut infrared, 0, 22156.0, 0.9);
+    restart(&mut red, 0, 10.0, 0.95);
+    let found = oxygen(&red, &infrared, 25.0);
+    assert!(
+        found.ratio.is_nan() && found.spo2_percent.is_nan() && found.quality.is_nan(),
+        "{found:?}"
+    );
+    // The same anywhere in the stretch, in either light alone, and for breathing.
+    let clean = light(98000.0, 0.0005, 0.0005, 12.0, 0.0002, 20.0);
+    let mut late = light(62000.0, 0.0005, 0.0005, 12.0, 0.0004, 20.0);
+    restart(&mut late, 300, 10.0, 0.95);
+    assert!(oxygen(&late, &clean, 25.0).ratio.is_nan());
+    assert!(oxygen(&clean, &late, 25.0).ratio.is_nan());
+    let mut minute = light(98000.0, 0.0005, 0.001, 12.0, 0.0002, 60.0);
+    assert!((breathing(&minute, 25.0).rate_bpm - 12.0).abs() < 0.5);
+    restart(&mut minute, 0, 22156.0, 0.9);
+    let found = breathing(&minute, 25.0);
+    assert!(found.rate_bpm.is_nan() && found.quality == 0.0, "{found:?}");
+    // A strong pulse and a deep breath are not a restart.
+    let strong = light(98000.0, 0.05, 0.02, 12.0, 0.0002, 60.0);
+    assert!((breathing(&strong, 25.0).rate_bpm - 12.0).abs() < 0.5);
+    assert!(oxygen(&strong[..500], &strong[..500], 25.0).quality > 0.99);
+}

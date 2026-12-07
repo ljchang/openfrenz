@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Fix: a restart of the pulse sensor no longer passes for a clean pulse.** After a pause of a second
+  or two the band's sensor sends one sample far off the light level, the same in both lights; `oxygen`
+  read that as a perfectly matching pulse (quality 1, a saturation near 74) and `breathing` as a slow
+  swing. Both now give nothing for a stretch holding such a sample.
 - **Breathing and oxygen from the pulse sensor.** Two blocks, `breathing` (breaths a minute from the slow
   swing of a pulse channel) and `oxygen` (the red to infrared ratio of the pulse and the saturation it
   suggests), in Rust, Python (`openfrenz.dsp`) and pipelines, and two built-in models of the same names.

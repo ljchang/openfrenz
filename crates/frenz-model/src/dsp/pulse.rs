@@ -22,6 +22,34 @@ fn positive(x: f64) -> bool {
     x > 0.0
 }
 
+/// How far outside its usual range a sample may lie, in widths of that range, before the stretch is
+/// taken to hold a restart of the sensor. On a band, clean stretches stay within 2 and a restart is
+/// near 100 or more.
+const RESTART_WIDTHS: f64 = 10.0;
+
+/// Whether `light` is a stretch of light level that can be read: every value above zero and none
+/// far outside the range the rest lie in.
+///
+/// The band's pulse sensor now and then stops for a second or two and starts again with one sample
+/// far off the light level and a few more a little off it. Filtered, that jump is far larger than
+/// the pulse and the same in both lights, so it would pass for a strong, clean signal. The range is
+/// that of the middle nine tenths of the values, which a strong pulse or a deep breath fills and a
+/// few samples of a restart do not move.
+fn steady(light: &[f64]) -> bool {
+    if light.iter().any(|v| !positive(*v)) {
+        return false;
+    }
+    let mut sorted = light.to_vec();
+    sorted.sort_by(f64::total_cmp);
+    let last = sorted.len().saturating_sub(1);
+    let at = |share: f64| sorted.get((share * last as f64).round() as usize).copied();
+    let (Some(low), Some(high)) = (at(0.05), at(0.95)) else {
+        return true;
+    };
+    let reach = RESTART_WIDTHS * (high - low);
+    light.iter().all(|v| *v >= low - reach && *v <= high + reach)
+}
+
 /// Slowest and fastest breathing looked for, in Hz (6 and 30 breaths a minute).
 const BREATH_HZ: (f64, f64) = (0.1, 0.5);
 /// Half the width of the peak counted toward [`Breathing::quality`], in Hz.
@@ -36,13 +64,14 @@ const BREATH_PEAK_HZ: f64 = 1.0 / 30.0;
 /// over the length of the stretch. Movement and slow changes in blood pressure (about 6 a
 /// minute) fall in the same range and are not told apart from breathing, so read the rate
 /// together with [`Breathing::quality`]. A stretch holding a value of zero or less (the sensor
-/// off, or reading its other light) gives no rate.
+/// off, or reading its other light) or a sample far off the light level (the sensor starting
+/// again) gives no rate.
 pub fn breathing(ppg: &[f64], rate_hz: f64) -> Breathing {
     let nothing = Breathing {
         rate_bpm: f64::NAN,
         quality: 0.0,
     };
-    if ppg.iter().any(|v| !positive(*v)) {
+    if !steady(ppg) {
         return nothing;
     }
     let Ok(design) = Design::bandpass(2, BREATH_HZ.0, 0.6, rate_hz) else {
@@ -107,7 +136,8 @@ pub struct Oxygen {
 /// Each is band-passed to 0.7–3.5 Hz and divided by its light level, and the ratio is the slope
 /// of the red pulse against the infrared one. A slope, unlike a ratio of their sizes, is not
 /// raised by noise in the red signal, which is the weaker of the two. Everything is `NaN` when
-/// either signal holds a value of zero or less, or the infrared pulse is flat.
+/// either signal holds a value of zero or less or a sample far off its light level (the sensor
+/// starting again), or the infrared pulse is flat.
 pub fn oxygen(red: &[f64], infrared: &[f64], rate_hz: f64) -> Oxygen {
     let nothing = Oxygen {
         ratio: f64::NAN,
@@ -118,7 +148,7 @@ pub fn oxygen(red: &[f64], infrared: &[f64], rate_hz: f64) -> Oxygen {
     let (Some(red), Some(infrared)) = (red.get(..n), infrared.get(..n)) else {
         return nothing;
     };
-    if n == 0 || red.iter().chain(infrared).any(|v| !positive(*v)) {
+    if n == 0 || !steady(red) || !steady(infrared) {
         return nothing;
     }
     let Ok(design) = Design::bandpass(2, 0.7, 3.5, rate_hz) else {
