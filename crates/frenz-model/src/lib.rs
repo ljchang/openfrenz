@@ -8,6 +8,9 @@
 //! Models can be written in code against [`Model`], using the blocks in [`dsp`], or entirely as
 //! data: a [`Pipeline`] is a `config.json` that wires standard blocks together.
 //!
+//! The pipelines, blocks and stepper come from the [`signalgraph`] crate, which knows nothing of
+//! the band; this one supplies the band's streams, its built-in models and its recordings.
+//!
 //! Model files are a folder with `config.json` and usually `model.safetensors`. `config.json`
 //! names the kind of model under the key `openfrenz_model`; a [`Registry`] maps each kind to the
 //! code that loads it. With the `hub` feature the folder can be fetched from the Hugging Face Hub
@@ -45,23 +48,21 @@
 //! # let _ = Rms::new();
 //! ```
 
-pub mod dsp;
 mod export;
 mod load;
-mod model;
 mod pipeline;
 mod run;
-mod stepper;
 pub mod streams;
 
 pub use export::{Exported, export_models};
-pub use load::{BUILT_IN, CONFIG_KEY, Registry, fingerprint, fingerprint_dir, kind, resolve};
+pub use load::{BUILT_IN, CONFIG_KEY, Registry, kind, resolve};
 #[cfg(feature = "hub")]
 pub use load::{fetch, fetch_with, resolve_with};
-pub use model::{Block, Input, Model, ModelError, Output, Spec, Step, Take};
 pub use pipeline::Pipeline;
 pub use run::{Live, Run, run_recording, run_session};
-pub use stepper::Stepper;
+pub use signalgraph::{
+    Block, Input, Model, ModelError, Output, Spec, Step, Stepper, Take, dsp, fingerprint, fingerprint_dir,
+};
 
 /// What can go wrong running a model.
 #[derive(Debug, thiserror::Error)]
@@ -105,4 +106,18 @@ pub enum Error {
     /// JSON failed to parse.
     #[error("json: {0}")]
     Json(#[from] serde_json::Error),
+}
+
+impl From<signalgraph::Error> for Error {
+    fn from(error: signalgraph::Error) -> Self {
+        match error {
+            signalgraph::Error::Spec(why) => Self::Spec(why),
+            signalgraph::Error::Model(why) => Self::Model(why),
+            signalgraph::Error::Files(why) => Self::Files(why),
+            signalgraph::Error::Fetch(why) => Self::Fetch(why),
+            signalgraph::Error::Access(why) => Self::Access(why),
+            signalgraph::Error::Io(why) => Self::Io(why),
+            signalgraph::Error::Json(why) => Self::Json(why),
+        }
+    }
 }

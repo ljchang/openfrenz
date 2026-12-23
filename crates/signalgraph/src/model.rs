@@ -20,7 +20,7 @@ pub enum Take {
 /// One stream a model reads.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Input {
-    /// Stream name, as in [`crate::streams::names`].
+    /// Stream name, as in the device's [`crate::Catalogue`].
     pub stream: String,
     /// How much of it one step holds.
     pub take: Take,
@@ -79,8 +79,8 @@ pub struct Spec {
 pub struct Block {
     /// Estimated acquisition time of each sample (Unix seconds).
     pub t: Vec<f64>,
-    /// `values[channel][sample]`, raw counts, channels in the stream's order
-    /// ([`crate::streams::channels`]).
+    /// `values[channel][sample]`, channels in the stream's order
+    /// ([`crate::Stream::channels`]).
     pub values: Vec<Vec<f64>>,
 }
 
