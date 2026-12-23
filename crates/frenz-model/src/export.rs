@@ -6,9 +6,9 @@ use std::path::Path;
 use frenz_export::Session;
 use frenz_export::table::{Column, Table};
 use serde_json::{Value, json};
+use signalgraph::{Model, fingerprint_dir};
 
-use crate::model::Model;
-use crate::{Error, Pipeline, fingerprint_dir, resolve, run_session, streams};
+use crate::{Error, Pipeline, resolve, run_session, streams};
 
 /// A table of model outputs written by [`export_models`].
 #[derive(Debug, Clone, PartialEq)]

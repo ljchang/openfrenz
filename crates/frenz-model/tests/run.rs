@@ -178,7 +178,10 @@ fn a_spec_that_cannot_set_steps_is_refused() {
         vec![Input::samples("eeg", 125).preferred()],
         vec![Input::samples("eeg", 125), Input::samples("eeg", 125)],
     ] {
-        assert!(matches!(Stepper::new(Probe::new(inputs)), Err(Error::Spec(_))));
+        assert!(matches!(
+            Stepper::new(Probe::new(inputs)).map_err(Error::from),
+            Err(Error::Spec(_))
+        ));
     }
 }
 

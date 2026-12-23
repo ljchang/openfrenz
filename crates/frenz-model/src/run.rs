@@ -7,11 +7,10 @@ use std::sync::Arc;
 use frenz::Band;
 use frenz_export::Session;
 use frenz_export::table::{Column, Table};
+use signalgraph::{Model, Output, Stepper, Take};
 use tokio::task::JoinHandle;
 
 use crate::Error;
-use crate::model::{Model, Output, Take};
-use crate::stepper::Stepper;
 use crate::streams::{self, Chunk, End, Streams};
 
 fn numbers(column: &Column) -> Option<Vec<f64>> {

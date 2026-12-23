@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/frenz-proto", "crates/frenz", "crates/frenz-export", "crates/frenz-model", "crates/frenz-cli", "crates/frenz-py"]
+members = ["crates/frenz-proto", "crates/frenz", "crates/frenz-export", "crates/signalgraph", "crates/frenz-model", "crates/frenz-cli", "crates/frenz-py"]
 
 [workspace.package]
 version = "0.3.0"
@@ -11,6 +11,7 @@ repository = "https://github.com/ljchang/openfrenz"
 description = "Unofficial open-source interface to the FRENZ brainband over Bluetooth LE"
 
 [workspace.dependencies]
+signalgraph = { path = "crates/signalgraph", version = "0.1.0" }
 frenz-proto = { path = "crates/frenz-proto", version = "0.3.0" }
 frenz = { path = "crates/frenz", version = "0.3.0" }
 frenz-export = { path = "crates/frenz-export", version = "0.3.0" }

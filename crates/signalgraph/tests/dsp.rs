@@ -1,7 +1,7 @@
 //! Filters and spectra against values computed with SciPy 1.x for the same signal.
 #![allow(clippy::unwrap_used, clippy::indexing_slicing, missing_docs)]
 
-use frenz_model::dsp::{
+use signalgraph::dsp::{
     Asr, Design, Filter, Recent, Start, analytic, asr_calibrate, breathing, correlation, coupling, cross_spectrum,
     filtfilt, heart, morlet, oxygen, periodogram, quality, scalogram, summary, welch,
 };
@@ -340,7 +340,7 @@ fn summaries_and_quality() {
     );
     let q = quality(&[1.0, 1.0, 1.0, 5.0, -8.0, f64::NAN, 2.0, 8.0], 8.0);
     assert_eq!((q.repeated, q.clipped, q.invalid), (0.25, 0.25, 0.125));
-    assert_eq!(quality(&signal(), f64::INFINITY), frenz_model::dsp::Quality::default());
+    assert_eq!(quality(&signal(), f64::INFINITY), signalgraph::dsp::Quality::default());
 }
 
 /// A second signal sharing the slow sine of [`signal`] at a different phase.

@@ -218,7 +218,8 @@ impl Asr {
     }
 }
 
-pub(crate) fn model_error(error: frenz_model::Error) -> PyErr {
+pub(crate) fn model_error(error: impl Into<frenz_model::Error>) -> PyErr {
+    let error = error.into();
     match error {
         frenz_model::Error::Spec(_)
         | frenz_model::Error::Files(_)

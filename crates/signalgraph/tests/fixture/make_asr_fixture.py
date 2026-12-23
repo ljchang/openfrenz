@@ -2,7 +2,7 @@
 
 Written from the description in `src/dsp/asr.rs`, independently of that code. Needs numpy:
 
-    python crates/frenz-model/tests/fixture/make_asr_fixture.py crates/frenz-model/tests/fixture/asr
+    python crates/signalgraph/tests/fixture/make_asr_fixture.py crates/signalgraph/tests/fixture/asr
 """
 import json
 import sys

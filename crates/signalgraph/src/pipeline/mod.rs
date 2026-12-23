@@ -2,7 +2,6 @@
 //!
 //! ```json
 //! {
-//!   "openfrenz_model": "pipeline",
 //!   "name": "example", "version": "1",
 //!   "step": { "stream": "eeg", "samples": 250 },
 //!   "inputs": { "accel": { "samples": 100 } },
@@ -41,10 +40,11 @@ use serde_json::Value as Json;
 use self::nn::Weights;
 use self::ops::{Op, Signal, Value};
 use crate::model::{Block, Input, Model, ModelError, Spec, Step, Take};
-use crate::{Error, streams};
+use crate::{Catalogue, Error, Stream};
 
 enum Source {
-    Stream(String),
+    /// A stream, by its place in [`Pipeline::streams`].
+    Stream(usize),
     Node(usize),
 }
 
@@ -72,6 +72,8 @@ enum Made {
 /// A model made of standard blocks, as its `config.json` describes.
 pub struct Pipeline {
     spec: Spec,
+    /// The stream behind each of the spec's inputs, in the same order.
+    streams: Vec<Stream>,
     nodes: Vec<Node>,
     outputs: Vec<usize>,
 }
@@ -92,12 +94,9 @@ fn bad(message: impl Into<String>) -> Error {
 }
 
 impl Pipeline {
-    /// The name model files use to ask for a pipeline (`openfrenz_model` in `config.json`).
-    pub const KIND: &'static str = "pipeline";
-
     /// Loads the pipeline in the folder `dir`: `config.json`, and `model.safetensors` if any
-    /// block needs stored numbers.
-    pub fn from_dir(dir: &Path) -> Result<Self, Error> {
+    /// block needs stored numbers. `device` lists the streams it may read.
+    pub fn from_dir(dir: &Path, device: &Catalogue) -> Result<Self, Error> {
         let text = std::fs::read_to_string(dir.join("config.json"))
             .map_err(|e| Error::Files(format!("{}: {e}", dir.join("config.json").display())))?;
         let config: Json = serde_json::from_str(&text)?;
@@ -107,7 +106,7 @@ impl Pipeline {
         } else {
             Weights::default()
         };
-        Self::build(&config, &weights)
+        Self::build(&config, &weights, device)
     }
 
     /// Builds the pipeline that `config` describes (what a `config.json` holds), checked as
@@ -115,11 +114,11 @@ impl Pipeline {
     /// that need stored numbers (`asr` and `normalize` with `weights`, `network`) are refused, since
     /// there is no `model.safetensors`. Unknown keys are ignored, so a config can carry an editor's
     /// own notes, such as where each node is drawn.
-    pub fn from_config(config: &Json) -> Result<Self, Error> {
-        Self::build(config, &Weights::default())
+    pub fn from_config(config: &Json, device: &Catalogue) -> Result<Self, Error> {
+        Self::build(config, &Weights::default(), device)
     }
 
-    fn build(config: &Json, weights: &Weights) -> Result<Self, Error> {
+    fn build(config: &Json, weights: &Weights, device: &Catalogue) -> Result<Self, Error> {
         let text = |key: &str| config.get(key).and_then(Json::as_str).unwrap_or_default().to_owned();
         let samples = |entry: &Json, what: &str| {
             entry
@@ -155,12 +154,14 @@ impl Pipeline {
             }
         }
         let mut length = 0.0;
+        let mut streams = Vec::with_capacity(inputs.len());
         for input in &inputs {
-            if streams::index(&input.stream).is_none() {
-                return Err(bad(format!("{} is not a stream the band sends", input.stream)));
-            }
+            let stream = device
+                .get(&input.stream)
+                .ok_or_else(|| bad(format!("{} is not a stream the device sends", input.stream)))?;
+            streams.push(stream.clone());
             if let Take::Samples(n) = input.take {
-                let rate = streams::rate_hz(&input.stream).ok_or_else(|| {
+                let rate = stream.rate_hz.ok_or_else(|| {
                     bad(format!(
                         "{} has no steady rate: give it \"arrived\": true, not samples",
                         input.stream
@@ -176,8 +177,8 @@ impl Pipeline {
         let find = |nodes: &[Node], name: &str| -> Result<Source, Error> {
             if let Some(index) = nodes.iter().position(|n| n.name == name) {
                 Ok(Source::Node(index))
-            } else if inputs.iter().any(|i| i.stream == name) {
-                Ok(Source::Stream(name.to_owned()))
+            } else if let Some(index) = inputs.iter().position(|i| i.stream == name) {
+                Ok(Source::Stream(index))
             } else {
                 Err(bad(format!("{name:?} is neither an input stream nor an earlier node")))
             }
@@ -208,7 +209,7 @@ impl Pipeline {
             };
             let sources: Vec<Source> = reads.iter().map(|r| find(&nodes, r)).collect::<Result<_, _>>()?;
             let optional = sources.iter().any(|source| match source {
-                Source::Stream(stream) => inputs.iter().any(|i| &i.stream == stream && !i.required),
+                Source::Stream(index) => inputs.get(*index).is_some_and(|i| !i.required),
                 Source::Node(index) => nodes.get(*index).is_some_and(|n| n.optional),
             });
             let op = ops::build(op, entry, weights).map_err(|e| bad(format!("node {name}: {e}")))?;
@@ -245,6 +246,7 @@ impl Pipeline {
                     .filter(|s| s.is_finite() && *s > 0.0)
                     .unwrap_or(1.1 * length),
             },
+            streams,
             nodes,
             outputs,
         };
@@ -255,17 +257,16 @@ impl Pipeline {
     /// Runs the pipeline on silence until every node has given something, and returns the
     /// names of the outputs.
     fn check(&mut self) -> Result<Vec<String>, Error> {
-        let blocks = self.spec.inputs.iter().filter_map(|input| {
-            let channels = streams::channels(&input.stream)?.len();
+        let blocks = self.spec.inputs.iter().zip(&self.streams).map(|(input, stream)| {
             // A stream taken as it arrives is given two readings.
             let n = if let Take::Samples(n) = input.take { n } else { 2 };
-            Some((
+            (
                 input.stream.clone(),
                 Block {
                     t: vec![0.0; n],
-                    values: vec![vec![0.0; n]; channels],
+                    values: vec![vec![0.0; n]; stream.channels.len()],
                 },
-            ))
+            )
         });
         let silence = Step::new(0.0, 0.0, blocks);
         let mut names = None;
@@ -290,19 +291,20 @@ impl Pipeline {
             let (mut absent, mut warming) = (false, false);
             for source in &node.sources {
                 match source {
-                    Source::Stream(stream) => match step.get(stream) {
-                        Some(block) => streamed.push(Value::Signal(Signal {
-                            rate_hz: streams::rate_hz(stream).unwrap_or(0.0),
-                            channels: streams::channels(stream)
-                                .unwrap_or_default()
-                                .iter()
-                                .map(|c| (*c).to_owned())
-                                .collect(),
-                            data: block.values.clone(),
-                        })),
-                        None if node.optional => absent = true,
-                        None => return Err(format!("the step has no {stream}")),
-                    },
+                    Source::Stream(index) => {
+                        let Some(stream) = self.streams.get(*index) else {
+                            return Err(format!("node {}: no such stream", node.name));
+                        };
+                        match step.get(&stream.name) {
+                            Some(block) => streamed.push(Value::Signal(Signal {
+                                rate_hz: stream.rate_hz.unwrap_or(0.0),
+                                channels: stream.channels.clone(),
+                                data: block.values.clone(),
+                            })),
+                            None if node.optional => absent = true,
+                            None => return Err(format!("the step has no {}", stream.name)),
+                        }
+                    }
                     Source::Node(index) => match results.get(*index) {
                         Some(Made::Value(_)) => {}
                         Some(Made::Absent) => absent = true,

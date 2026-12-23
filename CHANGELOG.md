@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **`signalgraph`: the pipeline engine is a crate of its own.** The signal-processing blocks, `Pipeline`,
+  `Stepper` and the `Model` trait moved out of `frenz-model` and no longer know the band: a program gives
+  the streams its device sends as a `Catalogue`, so other devices can use the same pipelines.
+  `frenz-model` keeps the band's streams, built-in models and recordings, and re-exports the rest under
+  the same names. Model files are unchanged. In Rust, `Stepper`, `dsp` and `fingerprint_dir` now return
+  `signalgraph::Error`, which converts into `frenz_model::Error`.
 - **Fix: a restart of the pulse sensor no longer passes for a clean pulse.** After a pause of a second
   or two the band's sensor sends one sample far off the light level, the same in both lights; `oxygen`
   read that as a perfectly matching pulse (quality 1, a saturation near 74) and `breathing` as a slow
